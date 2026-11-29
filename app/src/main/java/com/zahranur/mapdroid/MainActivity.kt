@@ -83,10 +83,12 @@ class MainActivity : AppCompatActivity() {
             // Setup camera listener to display live coordinates & zoom
             map.addOnCameraMoveListener {
                 val position = map.cameraPosition
-                val lat = String.format("%.4f", position.target.latitude)
-                val lng = String.format("%.4f", position.target.longitude)
-                val zoom = String.format("%.1f", position.zoom)
-                binding.tvCoordinates.text = "Lat: $lat | Lng: $lng | Zoom: $zoom"
+                position.target?.let { target ->
+                    val lat = String.format("%.4f", target.latitude)
+                    val lng = String.format("%.4f", target.longitude)
+                    val zoom = String.format("%.1f", position.zoom)
+                    binding.tvCoordinates.text = "Lat: $lat | Lng: $lng | Zoom: $zoom"
+                }
             }
 
             // Long-click to drop a custom pin marker
