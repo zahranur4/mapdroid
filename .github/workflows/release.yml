@@ -74,27 +74,23 @@ jobs:
           tag_name: ${{ steps.prep.outputs.tag }}
           name: "Mapdroid Release ${{ steps.prep.outputs.tag }}"
           body: |
-            ## 🗺️ Mapdroid Release ${{ steps.prep.outputs.tag }}
+            ## Mapdroid ${{ steps.prep.outputs.tag }}
 
-            Aplikasi Android Peta Vektor berbasis **[MapLibre Native](https://maplibre.org)**.
+            Aplikasi Android peta vektor berbasis [MapLibre Native](https://maplibre.org) dengan integrasi vector tile MVT dari `zahranur4/mvt_peta`.
 
-            ### 📥 Unduh File APK Langsung:
-            - 🚀 **[Download mapdroid.apk (Terbaru)](https://github.com/${{ github.repository }}/releases/download/${{ steps.prep.outputs.tag }}/mapdroid.apk)**
-            - 📦 **[Download mapdroid-${{ steps.prep.outputs.tag }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.prep.outputs.tag }}/mapdroid-${{ steps.prep.outputs.tag }}.apk)**
+            ### Unduh APK
+            - [mapdroid.apk (Terbaru)](https://github.com/${{ github.repository }}/releases/download/${{ steps.prep.outputs.tag }}/mapdroid.apk)
+            - [mapdroid-${{ steps.prep.outputs.tag }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.prep.outputs.tag }}/mapdroid-${{ steps.prep.outputs.tag }}.apk)
 
-            ---
-            ### ℹ️ Detail Build:
-            - **Versi Tag**: `${{ steps.prep.outputs.tag }}`
-            - **Commit SHA**: `${{ github.sha }}`
-            - **Branch**: `${{ github.ref_name }}`
-            - **Tipe Build**: Ready to install APK
-            - **Engine Peta**: MapLibre Native SDK (OpenGL / Vulkan)
+            ### Detail Build
+            - Tag: `${{ steps.prep.outputs.tag }}`
+            - Commit: `${{ github.sha }}`
+            - Branch: `${{ github.ref_name }}`
 
-            ### 📱 Cara Instalasi di HP Android:
-            1. Unduh file `mapdroid.apk` di atas.
-            2. Buka file `.apk` melalui file manager atau notifikasi download.
-            3. Jika muncul dialog izin *"Install unknown apps"*, aktifkan izin untuk browser/file manager.
-            4. Pilih **Install / Pasang** dan tunggu hingga selesai.
+            ### Cara Pemasangan
+            1. Unduh file `mapdroid.apk`.
+            2. Buka file `.apk` melalui file manager atau daftar unduhan browser.
+            3. Jika diminta izin pemasangan dari sumber tidak dikenal, aktifkan lalu lanjutkan instalasi hingga selesai.
           files: |
             release_assets/mapdroid.apk
             release_assets/mapdroid-${{ steps.prep.outputs.tag }}.apk

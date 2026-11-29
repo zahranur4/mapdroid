@@ -3,8 +3,8 @@ package com.zahranur.mapdroid
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
-import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -14,7 +14,6 @@ import com.zahranur.mapdroid.databinding.ActivityMainBinding
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponentActivationOptions
@@ -22,6 +21,31 @@ import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.any
+import org.maplibre.android.style.expressions.Expression.eq
+import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.literal
+import org.maplibre.android.style.expressions.Expression.match
+import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.TileSet
+import org.maplibre.android.style.sources.VectorSource
+import java.text.NumberFormat
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -38,8 +62,16 @@ class MainActivity : AppCompatActivity() {
     )
     private var selectedStyleIndex = 0
 
-    // Default coordinates: Monumen Nasional (Monas), Jakarta
-    private val defaultCenter = LatLng(-6.175392, 106.827153)
+    // Default coordinates: Bandung (center of zahranur4/mvt_peta)
+    private val defaultCenter = LatLng(-6.8925, 107.5825)
+    private var hasInitializedCamera = false
+
+    companion object {
+        private const val MVT_SOURCE_ID = "mvt-lokasi-source"
+        private const val MVT_SOURCE_LAYER = "lokasi"
+        private const val MVT_TILES_URL =
+            "https://zahranur4.github.io/mvt_peta/tiles/{z}/{x}/{y}.pbf"
+    }
 
     // Permission request launcher for location
     private val locationPermissionLauncher = registerForActivityResult(
@@ -91,6 +123,49 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            // Tap on MVT feature (titik, rute, area) to show info
+            map.addOnMapClickListener { point ->
+                val screenPoint = map.projection.toScreenLocation(point)
+                val features = map.queryRenderedFeatures(
+                    screenPoint,
+                    "mvt-point-circle",
+                    "mvt-route-line",
+                    "mvt-area-fill"
+                )
+                if (features.isNotEmpty()) {
+                    val feature = features[0]
+                    val name = if (feature.hasProperty("name")) feature.getStringProperty("name") else "Fitur Peta"
+                    val kind = if (feature.hasProperty("kind")) feature.getStringProperty("kind") else ""
+                    val kindLabel = when (kind) {
+                        "start" -> "Titik Jemput"
+                        "finish" -> "Tujuan"
+                        "route" -> "Rute"
+                        "area" -> "Area"
+                        else -> kind
+                    }
+                    val details = mutableListOf<String>()
+                    if (kindLabel.isNotEmpty()) details.add(kindLabel)
+                    if (feature.hasProperty("fare_idr")) {
+                        val fare = feature.getNumberProperty("fare_idr").toLong()
+                        val formattedFare = NumberFormat.getInstance(Locale("id", "ID")).format(fare)
+                        details.add("Rp$formattedFare")
+                    }
+                    if (feature.hasProperty("distance_m")) {
+                        val km = feature.getNumberProperty("distance_m").toDouble() / 1000.0
+                        details.add(String.format(Locale.US, "%.2f km", km))
+                    }
+                    val message = if (details.isNotEmpty()) {
+                        "$name (${details.joinToString(" · ")})"
+                    } else {
+                        name
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                    true
+                } else {
+                    false
+                }
+            }
+
             // Long-click to drop a custom pin marker
             map.addOnMapLongClickListener { point ->
                 activeMarker?.let { map.removeMarker(it) }
@@ -110,23 +185,97 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadMapStyle(styleUrl: String) {
         mapLibreMap?.setStyle(styleUrl) { style ->
-            // Move camera to initial position
-            mapLibreMap?.moveCamera(
-                CameraUpdateFactory.newLatLngZoom(defaultCenter, 12.0)
-            )
+            // Attach MVT vector tiles from zahranur4/mvt_peta
+            addMvtOverlay(style)
 
-            // Add default marker on Monas Jakarta
-            activeMarker?.let { mapLibreMap?.removeMarker(it) }
-            activeMarker = mapLibreMap?.addMarker(
-                MarkerOptions()
-                    .position(defaultCenter)
-                    .title("Monas Jakarta")
-                    .snippet("Pusat Kota Jakarta, Indonesia")
-            )
-
-            // Check location permission
-            checkAndEnableLocation(style)
+            if (!hasInitializedCamera) {
+                hasInitializedCamera = true
+                mapLibreMap?.moveCamera(
+                    CameraUpdateFactory.newLatLngZoom(defaultCenter, 13.0)
+                )
+                checkAndEnableLocation(style)
+            }
         }
+    }
+
+    private fun addMvtOverlay(style: Style) {
+        val tileSet = TileSet("2.2.0", MVT_TILES_URL).apply {
+            minZoom = 0f
+            maxZoom = 16f
+        }
+        style.addSource(VectorSource(MVT_SOURCE_ID, tileSet))
+
+        val areaColorExpr = match(
+            get("name"),
+            literal("#2563eb"),
+            stop("Area Cicendo (kotak kasar)", literal("#2563eb")),
+            stop("Area Sukajadi (kotak kasar)", literal("#d97706"))
+        )
+
+        val areaFillLayer = FillLayer("mvt-area-fill", MVT_SOURCE_ID)
+            .withSourceLayer(MVT_SOURCE_LAYER)
+            .withFilter(eq(get("kind"), literal("area")))
+            .withProperties(
+                fillColor(areaColorExpr),
+                fillOpacity(0.18f)
+            )
+
+        val areaLineLayer = LineLayer("mvt-area-line", MVT_SOURCE_ID)
+            .withSourceLayer(MVT_SOURCE_LAYER)
+            .withFilter(eq(get("kind"), literal("area")))
+            .withProperties(
+                lineColor(areaColorExpr),
+                lineWidth(2f),
+                lineDasharray(arrayOf(2f, 1.5f))
+            )
+
+        val routeCasingLayer = LineLayer("mvt-route-casing", MVT_SOURCE_ID)
+            .withSourceLayer(MVT_SOURCE_LAYER)
+            .withFilter(eq(get("kind"), literal("route")))
+            .withProperties(
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineColor(Color.WHITE),
+                lineWidth(9f)
+            )
+
+        val routeLineLayer = LineLayer("mvt-route-line", MVT_SOURCE_ID)
+            .withSourceLayer(MVT_SOURCE_LAYER)
+            .withFilter(eq(get("kind"), literal("route")))
+            .withProperties(
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineColor(Color.parseColor("#00a82d")),
+                lineWidth(5f)
+            )
+
+        val pointColorExpr = match(
+            get("kind"),
+            literal("#dc2626"),
+            stop("start", literal("#00a82d")),
+            stop("finish", literal("#dc2626"))
+        )
+
+        val pointLayer = CircleLayer("mvt-point-circle", MVT_SOURCE_ID)
+            .withSourceLayer(MVT_SOURCE_LAYER)
+            .withFilter(
+                any(
+                    eq(get("kind"), literal("start")),
+                    eq(get("kind"), literal("finish"))
+                )
+            )
+            .withProperties(
+                circleRadius(9f),
+                circleColor(pointColorExpr),
+                circleStrokeColor(Color.WHITE),
+                circleStrokeWidth(3f)
+            )
+
+        style.addLayer(areaFillLayer)
+        style.addLayer(areaLineLayer)
+        style.addLayer(routeCasingLayer)
+        style.addLayer(routeLineLayer)
+        style.addLayer(pointLayer)
     }
 
     private fun setupControls() {

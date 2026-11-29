@@ -35,7 +35,7 @@ function setupDefaultLinks() {
 }
 
 function fetchLatestRelease() {
-    setInner('releaseStatusBadge', '<span class="animate-pulse">🔄 Memeriksa rilis terbaru...</span>');
+    setInner('releaseStatusBadge', '<span class="animate-pulse">Memeriksa rilis terbaru...</span>');
 
     getJSON(API_LATEST_RELEASE, (data, error) => {
         if (error || !data) {
